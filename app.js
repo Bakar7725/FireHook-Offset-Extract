@@ -59,14 +59,14 @@
   const CANDIDATE_METHOD_CLASSES = ["GameSettingData", "GameFacade", "UIModelRole", "PlayerAttributes", "UGCAttachmentRepItem", "UIModelUser", "UIHudPreparationTimerController", "UIModelGroup", "UIFrontEndScene", "UIModelMatch", "UIHudReplayMatchIDController", "MobileReplayManager", "EventLogger", "UIHudUserIDController", "GameConfig", "Camera", "AvatarWardrobeData"];
 
   const state = {
-    dumpFile: null, soFile: null, soElf: null, parsedResult: null,
+    dumpFile: null, soFile: null, soElf: null, unityFile: null, unityElf: null, parsedResult: null,
     activeTab: 'tabBones', activeLang: 'cpp', filterQuery: '',
     dumpTextCache: null, dumpReading: false, searchIndex: []
   };
 
   /* ---------------- dom refs ---------------- */
   const el = {};
-  ['dropDump','dropSo','dumpBadge','soBadge','dumpTitle','dumpDesc','soTitle','soDesc','fileDumpInput','fileSoInput',
+  ['dropDump','dropSo','dumpBadge','soBadge','dumpTitle','dumpDesc','soTitle','soDesc','fileDumpInput','fileSoInput','btnViewMatrix','vmPopup','vmDrop','vmFileInput','vmDropTitle','vmDropDesc','vmStatus','vmResults','vmProj','vmView','vmCopyProj','vmCopyView','vmClose','calcX','calcY','calcZ','calcResult','calcCopy',
    'versionSelect','btnAnalyze','progressWrapper','progressBar','progressText','progressPercent','headerArch','headerItems',
    'footerStatusText','statusDot','badgeBones','badgeCore','badgePatches','badgeBypass','bonesTbody','coreTbody','patchesTbody',
    'bypassTbody','searchTbody','codeOutput','filterInput','customSearchQuery','btnRunSearch','toast','toastMessage',
@@ -294,17 +294,19 @@
       const o = phoff + i * phentsize;
       if (o + 4 > phView.byteLength) break;
       if (phView.getUint32(o, le) === 1 && o + (is64 ? 40 : 20) <= phView.byteLength) { // PT_LOAD
-        let off, vaddr, filesz;
+        let off, vaddr, filesz, pflags = 5;
         if (is64) {
           off = Number(phView.getBigUint64(o + 8, le));
           vaddr = Number(phView.getBigUint64(o + 16, le));
           filesz = Number(phView.getBigUint64(o + 32, le));
+          if (o + 8 <= phView.byteLength) pflags = phView.getUint32(o + 4, le);
         } else {
           off = phView.getUint32(o + 4, le);
           vaddr = phView.getUint32(o + 8, le);
           filesz = phView.getUint32(o + 16, le);
+          if (o + 28 <= phView.byteLength) pflags = phView.getUint32(o + 24, le);
         }
-        segments.push({ offset: off, vaddr, filesz });
+        segments.push({ offset: off, vaddr, filesz, flags: pflags });
       }
     }
     // .rela.dyn (64-bit only)
@@ -1216,7 +1218,7 @@
     return { matchClass, weaponClass };
   }
 
-  async function parseDump(text, mode, soElf) {
+  async function parseDump(text, mode, soElf, unityElf) {
     const t0 = performance.now();
     const detected = detectMatchWeapon(text);
     const fieldClasses = CANDIDATE_FIELD_CLASSES.slice();
@@ -1342,6 +1344,7 @@
       currentLocalPlayerRva, elapsedSeconds: 0, allEntries: [], searchIndex: []
     };
     if (soElf) await applySoData(result, soElf, currentLocalPlayerRva);
+    if (unityElf) await applyUnityData(result, unityElf);
     result.allEntries = result.bones.concat(result.coreOffsets, result.patches);
     result.elapsedSeconds = (performance.now() - t0) / 1000;
     return result;
@@ -1450,6 +1453,397 @@
         if (n > 0 && !p.scanAob.includes('Error')) p.scanByteCount = n;
       } catch (e) { p.scanAob = 'Read Error'; }
     }
+  }
+
+  // Decodes Camera Projection/View matrix offsets from libunity.so by
+  // replicating the manual IDA chain:
+  //   string "UnityEngine.Camera::get_worldToCameraMatrix_Injected"
+  //   -> registration wrapper (2nd arg = callback|1)
+  //   -> callback body direct BL/BLX helper
+  //   -> helper returns a1 + X   (X found from ADD-immediate patterns)
+  //   Projection = X + 64, ViewMatrix = X + 128
+  function decodeUnityCamera(bytes, segments, is64, dbg) {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const segs = segments || [];
+    function u16o(o) { return (o >= 0 && o + 2 <= bytes.length) ? dv.getUint16(o, true) : -1; }
+    function u32o(o) { return (o >= 0 && o + 4 <= bytes.length) ? dv.getUint32(o, true) : -1; }
+    function off2va(off) { for (const s of segs) { if (off >= s.offset && off < s.offset + s.filesz) return s.vaddr + (off - s.offset); } return off; }
+    function va2off(va) { for (const s of segs) { if (va >= s.vaddr && va < s.vaddr + s.filesz) return s.offset + (va - s.vaddr); } return -1; }
+    const execSegs = segs.filter(s => s.flags === undefined || (s.flags & 1));
+    const scanSegs = execSegs.length ? execSegs : segs;
+    function inExec(va) { return scanSegs.some(s => va >= s.vaddr && va < s.vaddr + s.filesz); }
+    function u16v(va) { return u16o(va2off(va)); }
+    function u32v(va) { return u32o(va2off(va)); }
+    function align4(x) { return x & ~3; }
+    function log() { if (dbg) dbg.push(Array.prototype.slice.call(arguments).join(' ')); }
+
+    // ---- 1) locate the icall registration string ----
+    const needle = 'UnityEngine.Camera::get_worldToCameraMatrix_Injected';
+    let strOff = -1;
+    for (let i = 0; i + needle.length <= bytes.length; i++) {
+      if (bytes[i] !== 0x55 || bytes[i + 1] !== 0x6E) continue; // 'Un'
+      let ok = true;
+      for (let j = 2; j < needle.length; j++) { if (bytes[i + j] !== needle.charCodeAt(j)) { ok = false; break; } }
+      if (ok) { strOff = i; break; }
+    }
+    if (strOff < 0) { log('unity: string not found'); return null; }
+    const strVa = off2va(strOff);
+    log('unity: string VA 0x' + strVa.toString(16));
+
+    return is64 ? decodeUnityArm64() : decodeUnityArmv7();
+
+    /* ================= ARMv7 ================= */
+    function decodeUnityArmv7() {
+      function thumbLen(hw1) { const t = hw1 >> 11; return (t === 29 || t === 30 || t === 31) ? 4 : 2; }
+      function imm12w(hw1, hw2) { return (((hw1 >> 10) & 1) << 11) | (((hw2 >> 12) & 7) << 8) | (hw2 & 0xFF); }
+
+      function thumbLdrLit(va) {
+        const hw1 = u16v(va); if (hw1 < 0) return null;
+        if ((hw1 & 0xF800) === 0x4800) {
+          const pool = align4(va + 4) + (hw1 & 0xFF) * 4;
+          const delta = u32v(pool); if (delta < 0) return null;
+          return { rt: (hw1 >> 8) & 7, delta, len: 2 };
+        }
+        if (hw1 === 0xF8DF || hw1 === 0xF85F) {
+          const hw2 = u16v(va + 2); if (hw2 < 0) return null;
+          const imm = hw2 & 0xFFF;
+          const pool = hw1 === 0xF8DF ? align4(va + 4) + imm : align4(va + 4) - imm;
+          const delta = u32v(pool); if (delta < 0) return null;
+          return { rt: (hw2 >> 12) & 15, delta, len: 4 };
+        }
+        return null;
+      }
+      function thumbResolveDelta(vaLdr, lit) {
+        let va = vaLdr + lit.len;
+        for (let k = 0; k < 5; k++) {
+          const hw1 = u16v(va); if (hw1 < 0) return null;
+          const hw2 = u16v(va + 2);
+          if ((hw1 & 0xFF00) === 0x4400) { // ADDreg16 Rd,Rm
+            const rm = (hw1 >> 3) & 15, rd = (((hw1 >> 7) & 1) * 8) + (hw1 & 7);
+            if (rm === 15 && rd === lit.rt) return { value: (va + 4 + lit.delta) >>> 0, reg: rd, addVa: va };
+          } else if (hw2 >= 0 && (hw1 & 0xFFF0) === 0xFB00) { // ADD.W reg
+            const rn = hw1 & 15, rm = hw2 & 15, rd = (hw2 >> 8) & 15;
+            if (rd === lit.rt && ((rn === 15 && rm === lit.rt) || (rn === lit.rt && rm === 15)))
+              return { value: (va + 4 + lit.delta) >>> 0, reg: rd, addVa: va };
+          } else if (hw2 >= 0 && ((hw1 & 0xFBF0) === 0xF100 || (hw1 & 0xFBF0) === 0xF1A0) && (hw1 & 0xF) === lit.rt && ((hw2 >> 8) & 15) === lit.rt) {
+            const base = align4(va + 4) + lit.delta, imm = imm12w(hw1, hw2);
+            const value = ((hw1 & 0xFBF0) === 0xF100 ? base + imm : base - imm) >>> 0;
+            return { value, reg: lit.rt, addVa: va };
+          }
+          va += thumbLen(hw1);
+        }
+        return null;
+      }
+      function findThumbXref(target) {
+        for (const s of scanSegs) {
+          const end = s.vaddr + s.filesz;
+          for (let va = s.vaddr; va < end - 2; va += 2) {
+            const lit = thumbLdrLit(va); if (!lit) continue;
+            const r = thumbResolveDelta(va, lit);
+            if (r && r.value === target) return { ldrVa: va, reg: r.reg };
+          }
+        }
+        return null;
+      }
+      function armLdrLit(va) {
+        const w = u32v(va); if (w < 0) return null;
+        if (((w >> 20) & 0xEF) !== 0x51) return null; // LDR imm, Rn=PC below
+        if (((w >> 16) & 15) !== 15) return null;
+        const up = (w >> 23) & 1, imm = w & 0xFFF;
+        const pool = va + 8 + (up ? imm : -imm);
+        const delta = u32v(pool); if (delta < 0) return null;
+        return { rt: (w >> 12) & 15, delta };
+      }
+      function armResolveDelta(vaLdr, lit) {
+        for (let k = 1; k <= 3; k++) {
+          const va = vaLdr + k * 4, w2 = u32v(va); if (w2 < 0) return null;
+          if (((w2 >> 25) & 1) === 0 && ((w2 >> 21) & 15) === 4 && ((w2 >> 16) & 15) === 15 && (w2 & 15) === lit.rt)
+            return { value: (va + 8 + lit.delta) >>> 0, reg: (w2 >> 12) & 15, addVa: va };
+        }
+        return null;
+      }
+      function findArmXref(target) {
+        for (const s of scanSegs) {
+          const end = s.vaddr + s.filesz;
+          for (let va = s.vaddr; va < end - 4; va += 4) {
+            const lit = armLdrLit(va); if (!lit) continue;
+            const r = armResolveDelta(va, lit);
+            if (r && r.value === target) return { ldrVa: va, reg: r.reg };
+          }
+        }
+        return null;
+      }
+      function wrapperCallback(xrefLdrVa, armMode) {
+        for (let d = 0; d < 0x48; d += armMode ? 4 : 2) {
+          const va = xrefLdrVa + d;
+          const lit = armMode ? armLdrLit(va) : thumbLdrLit(va); if (!lit) continue;
+          const r = armMode ? armResolveDelta(va, lit) : thumbResolveDelta(va, lit); if (!r) continue;
+          if (r.value === strVa) continue;
+          const cb = r.value & ~1;
+          if (cb !== strVa && inExec(cb)) { log('unity: callback 0x' + cb.toString(16) + ' (raw 0x' + r.value.toString(16) + ')'); return cb; }
+        }
+        return -1;
+      }
+      function thumbCalls(cbVa, maxBytes) {
+        const out = []; let va = cbVa; const end = cbVa + maxBytes;
+        let seenEpi = false;
+        while (va < end) {
+          const hw1 = u16v(va); if (hw1 < 0) break;
+          const hw2p = u16v(va + 2);
+          // function boundary: epilogue seen, then a fresh prologue -> stop
+          if (seenEpi) {
+            const isPro = (hw1 === 0xE92D && hw2p >= 0 && (hw2p & 0x4000)) || ((hw1 & 0xFE00) === 0xB400 && (hw1 & 0x100));
+            if (isPro) break;
+          }
+          if (hw1 === 0x4770 || (hw1 & 0xFF00) === 0xBD00 || (hw1 === 0xE8BD && hw2p >= 0 && (hw2p & 0x8000))) seenEpi = true;
+          if ((hw1 & 0xF800) === 0xF000) {
+            const hw2 = u16v(va + 2);
+            if (hw2 >= 0) {
+              const cls = hw2 & 0xD000; // 0xD000=BL(Thumb), 0xC000=BLX(ARM), 0x9000=B.W
+              if (cls === 0xD000 || cls === 0xC000) {
+                const S = (hw1 >> 10) & 1, imm10 = hw1 & 0x3FF;
+                const J1 = (hw2 >> 13) & 1, J2 = (hw2 >> 11) & 1;
+                const I1 = (J1 ^ S) ^ 1, I2 = (J2 ^ S) ^ 1;
+                let imm = (S << 24) | (I1 << 23) | (I2 << 22) | (imm10 << 12) | ((hw2 & 0x7FF) << 1);
+                if (S) imm -= (1 << 25);
+                let tgt = (va + 4 + imm) >>> 0;
+                if (cls === 0xC000) tgt &= ~3; // BLX to ARM: word-aligned target
+                out.push({ va, kind: cls === 0xD000 ? 'BL' : 'BLX', target: tgt & ~1 });
+              }
+            }
+            va += 4;
+          } else va += 2;
+        }
+        return out;
+      }
+      function armCalls(cbVa, maxBytes) {
+        const out = [];
+        for (let va = cbVa; va < cbVa + maxBytes; va += 4) {
+          const w = u32v(va); if (w < 0) break;
+          if (((w >> 28) & 15) === 14 && ((w >> 24) & 15) === 11) {
+            let imm = w & 0xFFFFFF; if (imm & 0x800000) imm -= 0x1000000;
+            out.push({ va, kind: 'BL', target: (va + 8 + (imm << 2)) >>> 0 });
+          }
+        }
+        return out;
+      }
+      function armImmVal(w) {
+        const imm8 = w & 0xFF, rot = ((w >> 8) & 15) * 2;
+        return rot ? (((imm8 >>> rot) | (imm8 << (32 - rot))) >>> 0) : imm8;
+      }
+      function analyzeHelperArm(va) {
+        const a1cands = new Set([0]);
+        for (let i = 0; i < 12; i++) {
+          const w = u32v(va + i * 4); if (w < 0) break;
+          if (((w >> 21) & 15) === 13 && ((w >> 25) & 7) === 0 && ((w >> 16) & 15) === 0 && ((w >> 4) & 0xFF) === 0 && (w & 15) === 0) {
+            const rd = (w >> 12) & 15; if (rd !== 0) a1cands.add(rd);
+          }
+        }
+        let best = null;
+        for (const a1reg of a1cands) {
+          const counts = new Map(), retHit = new Set(); let guard = 0;
+          for (let off = 0; off < 0x240; off += 4) {
+            const w = u32v(va + off); if (w < 0) break;
+            const rn16 = (w >> 16) & 15;
+            if (((w >> 26) & 3) === 1 && ((w >> 25) & 1) === 0 && ((w >> 22) & 1) === 1 && ((w >> 20) & 1) === 1 && (rn16 === a1reg || rn16 === 0)) {
+              if ((w & 0xFFF) > 0x100) guard++; // LDRB [a1,#big] lazy-init guard
+            }
+            if (((w >> 25) & 1) === 1 && ((w >> 21) & 15) === 4 && rn16 === a1reg) {
+              const imm = armImmVal(w), rd = (w >> 12) & 15;
+              if (imm >= 8 && imm <= 4096 && (imm & 3) === 0) {
+                counts.set(imm, (counts.get(imm) || 0) + 1);
+                if (rd === 0) retHit.add(imm);
+              }
+            }
+            if ((w & 0x0FFFFFFF) === 0x012FFF1E) break; // BX LR
+            if (((w >> 20) & 0xFF) === 0x8B && rn16 === 13 && (w & 0x8000)) break; // LDMIA SP!,{...,PC}
+          }
+          log('unity: helperArm 0x' + va.toString(16) + ' a1reg=' + a1reg + ' counts=' + JSON.stringify(Array.from(counts)) + ' ret=' + JSON.stringify(Array.from(retHit)) + ' guard=' + guard);
+          for (const entry of counts) {
+            const imm = entry[0], c = entry[1];
+            const score = c * 10 + (retHit.has(imm) ? 6 : 0) + guard * 2;
+            if (!best || score > best.score) best = { imm, score, count: c, a1reg, guard };
+          }
+        }
+        return best;
+      }
+      function analyzeHelperThumb(va) {
+        const a1cands = new Set([0]);
+        let v0 = va;
+        for (let i = 0; i < 12; i++) {
+          const hw = u16v(v0); if (hw < 0) break;
+          if ((hw & 0xFF00) === 0x4600) {
+            const rm = (hw >> 3) & 15, rd = (((hw >> 7) & 1) * 8) + (hw & 7);
+            if (rm === 0 && rd !== 0) a1cands.add(rd);
+          }
+          v0 += thumbLen(hw);
+        }
+        let best = null;
+        for (const a1reg of a1cands) {
+          const counts = new Map(), retHit = new Set(); let guard = 0;
+          let v = va; const end = va + 0x240;
+          while (v < end) {
+            const hw1 = u16v(v); if (hw1 < 0) break;
+            const hw2 = u16v(v + 2);
+            const is32b = thumbLen(hw1) === 4;
+            if (is32b && hw2 >= 0) {
+              if ((hw1 & 0xFBF0) === 0xF100 || (hw1 & 0xFBF0) === 0xF110) { // ADDW / ADD.Ws imm12
+                if ((hw1 & 15) === a1reg) {
+                  const imm = imm12w(hw1, hw2), rd = (hw2 >> 8) & 15;
+                  if (imm >= 8 && imm <= 4096 && (imm & 3) === 0) {
+                    counts.set(imm, (counts.get(imm) || 0) + 1);
+                    if (rd === 0) retHit.add(imm);
+                  }
+                }
+              }
+              if ((hw1 & 0xFFF0) === 0xF890) { // LDRB.W imm12 guard
+                const rn = hw1 & 15;
+                if ((rn === a1reg || rn === 0) && (hw2 & 0xFFF) > 0x100) guard++;
+              }
+              if (hw1 === 0xE8BD && (hw2 & 0x8000)) break; // POP.W {pc}
+            } else {
+              if ((hw1 & 0xF800) === 0x3000) { // ADDS Rd,#imm8
+                const rd = (hw1 >> 8) & 7, imm = hw1 & 0xFF;
+                if (rd === a1reg && imm >= 8 && (imm & 3) === 0) {
+                  counts.set(imm, (counts.get(imm) || 0) + 1);
+                  if (rd === 0) retHit.add(imm);
+                }
+              }
+              if (hw1 === 0x4770) break; // BX LR
+              if ((hw1 & 0xFF00) === 0xBD00) break; // POP {pc}
+            }
+            v += thumbLen(hw1);
+          }
+          for (const entry of counts) {
+            const imm = entry[0], c = entry[1];
+            const score = c * 10 + (retHit.has(imm) ? 6 : 0) + guard * 2;
+            if (!best || score > best.score) best = { imm, score, count: c, a1reg, guard };
+          }
+        }
+        return best;
+      }
+      function tryChain(cbVa, armCb) {
+        const calls = armCb ? armCalls(cbVa, 0x800) : thumbCalls(cbVa, 0x800);
+        let best = null;
+        const seen = new Set();
+        for (const c of calls) {
+          if (!inExec(c.target) || seen.has(c.target)) continue;
+          seen.add(c.target);
+          const h = c.kind === 'BLX' ? analyzeHelperArm(c.target) : analyzeHelperThumb(c.target);
+          log('unity: cb call 0x' + c.va.toString(16) + ' ' + c.kind + ' -> 0x' + c.target.toString(16) + ' helper=' + (h ? ('imm=0x' + h.imm.toString(16) + ' score=' + h.score + ' count=' + h.count) : 'none'));
+          if (h && (!best || h.score > best.score)) best = { imm: h.imm, score: h.score, helperVa: c.target };
+        }
+        return best && best.score >= 16 ? best : null;
+      }
+
+      // Thumb path first (the usual Unity layout), then ARM fallback.
+      let xref = findThumbXref(strVa), cbVa = xref ? wrapperCallback(xref.ldrVa, false) : -1;
+      let best = cbVa > 0 ? tryChain(cbVa, false) : null;
+      if (!best) {
+        xref = findArmXref(strVa);
+        cbVa = xref ? wrapperCallback(xref.ldrVa, true) : -1;
+        best = cbVa > 0 ? tryChain(cbVa, true) : null;
+      }
+      if (!best) { log('unity: ARMv7 chain failed'); return null; }
+      log('unity: helper 0x' + best.helperVa.toString(16) + ' X=0x' + best.imm.toString(16));
+      return { x: best.imm, proj: best.imm + 64, view: best.imm + 128, strVa, cbVa, helperVa: best.helperVa };
+    }
+
+    /* ================= ARM64 (best effort) ================= */
+    function decodeUnityArm64() {
+      function adrpAddValue(va, w) {
+        if (((w >> 24) & 0x1F) !== 16) return null; // op=1 ADRP (bits28-24 = 10000 with bit31=1)
+        if (((w >> 31) & 1) !== 1) return null;
+        const rd = w & 31;
+        let imm = (((w >> 3) & 0x1FFFFC) | ((w >> 29) & 3)) << 12;
+        if (imm & (1 << 32)) imm -= (1 << 33);
+        const page = ((va & ~0xFFF) + imm) >>> 0;
+        let v = va + 4;
+        for (let k = 0; k < 4; k++) {
+          const w2 = u32v(v); if (w2 < 0) return null;
+          if (((w2 >> 23) & 0x1FF) === 0x122 || ((w2 >> 23) & 0x1FF) === 0x022) { // ADD imm (64/32)
+            if (((w2 >> 5) & 31) === rd) {
+              let io = (w2 >> 10) & 0xFFF; if ((w2 >> 22) & 1) io <<= 12;
+              return { value: (page + io) >>> 0, reg: w2 & 31, addVa: v };
+            }
+          }
+          v += 4;
+        }
+        return null;
+      }
+      function findXref64(target) {
+        for (const s of scanSegs) {
+          const end = s.vaddr + s.filesz;
+          for (let va = s.vaddr; va < end - 4; va += 4) {
+            const w = u32v(va); if (w < 0) continue;
+            if (((w >> 31) & 1) !== 1 || ((w >> 24) & 0x1F) !== 16) continue;
+            const r = adrpAddValue(va, w);
+            if (r && r.value === target) return { ldrVa: va, reg: r.reg };
+          }
+        }
+        return null;
+      }
+      const xref = findXref64(strVa);
+      if (!xref) { log('unity64: xref not found'); return null; }
+      let cbVa = -1;
+      for (let va = xref.ldrVa; va < xref.ldrVa + 0x40; va += 4) {
+        const w = u32v(va); if (w < 0) continue;
+        if (((w >> 31) & 1) !== 1 || ((w >> 24) & 0x1F) !== 16) continue;
+        const r = adrpAddValue(va, w);
+        if (r && r.value !== strVa && inExec(r.value)) { cbVa = r.value; break; }
+      }
+      if (cbVa < 0) { log('unity64: callback not found'); return null; }
+      log('unity64: callback 0x' + cbVa.toString(16));
+      let best = null;
+      const seen = new Set();
+      for (let va = cbVa; va < cbVa + 0x800; va += 4) {
+        const w = u32v(va); if (w < 0) break;
+        if (((w >> 26) & 0x3F) !== 0x25) continue; // BL
+        let imm = w & 0x3FFFFFF; if (imm & 0x2000000) imm -= 0x4000000;
+        const tgt = (va + (imm << 2)) >>> 0;
+        if (!inExec(tgt) || seen.has(tgt)) continue;
+        seen.add(tgt);
+        // helper: ADD X0,Xn,#imm near RET, Xn in {X0, callee-saved}
+        const counts = new Map(); let retImm = -1;
+        for (let hv = tgt; hv < tgt + 0x240; hv += 4) {
+          const hw = u32v(hv); if (hw < 0) break;
+          if (hw === 0xD65F03C0) { if (retImm < 0) retImm = 0; break; }
+          if (((hw >> 23) & 0x1FF) === 0x122 || ((hw >> 23) & 0x1FF) === 0x022) {
+            const rn = (hw >> 5) & 31, rd = hw & 31;
+            let io = (hw >> 10) & 0xFFF; if ((hw >> 22) & 1) io <<= 12;
+            if ((rn === 0 || (rn >= 19 && rn <= 28)) && io >= 8 && io <= 8192 && (io & 3) === 0) {
+              counts.set(io, (counts.get(io) || 0) + 1);
+              if (rd === 0) retImm = io;
+            }
+          }
+        }
+        for (const entry of counts) {
+          const imm = entry[0], c = entry[1];
+          const score = c * 10 + (retImm === imm ? 6 : 0);
+          log('unity64: helper 0x' + tgt.toString(16) + ' imm=0x' + imm.toString(16) + ' score=' + score);
+          if (!best || score > best.score) best = { imm, score, helperVa: tgt };
+        }
+      }
+      if (!best || best.score < 16) { log('unity64: chain failed'); return null; }
+      return { x: best.imm, proj: best.imm + 64, view: best.imm + 128, strVa, cbVa, helperVa: best.helperVa };
+    }
+  }
+
+  /* ---------------- libunity.so camera matrices ---------------- */
+  async function applyUnityData(result, unityElf) {
+    try {
+      const bytes = new Uint8Array(await unityElf.file.arrayBuffer());
+      const dbg = [];
+      const dec = decodeUnityCamera(bytes, unityElf.segments, unityElf.is64, dbg);
+      if (!dec) {
+        console.warn('libunity decode warning: Projection Matrix / ViewMatrix not found');
+        try { console.log('Unity decode debug:\n' + dbg.join('\n')); } catch (e) { /* debug only */ }
+        return;
+      }
+      const projHex = decToHex(dec.proj), viewHex = decToHex(dec.view);
+      upsertCore(result, { category: 'Camera', name: 'Projection Matrix', offsetHex: projHex, offsetDec: hexToDec(projHex), type: 'int32_t', fieldOrMethod: 'get_worldToCameraMatrix_Injected', className: 'Camera', desc: 'Camera projection matrix offset (decoded from libunity.so worldToCamera helper a1+0x' + dec.x.toString(16).toUpperCase() + ')' }, 'push');
+      upsertCore(result, { category: 'Camera', name: 'ViewMatrix', offsetHex: viewHex, offsetDec: hexToDec(viewHex), type: 'int32_t', fieldOrMethod: 'get_worldToCameraMatrix_Injected', className: 'Camera', desc: 'Camera view (worldToCameraMatrix) offset (decoded from libunity.so)' }, 'push');
+    } catch (e) { console.warn('libunity decode warning:', e); }
   }
 
   /* ---------------- rendering ---------------- */
@@ -1790,7 +2184,7 @@
     // re-analyzing a second large dump does not spike memory.
     state.parsedResult = null; state.searchIndex = [];
     try {
-      const result = await parseDump(state.dumpTextCache, mode, state.soElf);
+      const result = await parseDump(state.dumpTextCache, mode, state.soElf, state.unityElf);
       state.parsedResult = result;
       state.searchIndex = result.searchIndex || [];
       // Release the ~170MB dump text now that parsing is done; a later
@@ -1857,6 +2251,107 @@
     }
   }
 
+
+
+  function openVmPopup() {
+    if (el.vmPopup) { el.vmPopup.hidden = false; document.body.classList.add('vm-open'); }
+  }
+  function closeVmPopup() {
+    if (el.vmPopup) { el.vmPopup.hidden = true; document.body.classList.remove('vm-open'); }
+  }
+  async function handleVmFile(file) {
+    if (!file) return;
+    state.unityFile = file;
+    const mb = (file.size / 1048576).toFixed(1);
+    if (el.vmStatus) el.vmStatus.textContent = 'Reading ' + file.name + '...';
+    if (el.vmResults) el.vmResults.hidden = true;
+    if (el.vmDrop) el.vmDrop.classList.remove('loaded');
+    if (el.vmDropTitle) el.vmDropTitle.textContent = 'Drop libunity.so here';
+    if (el.vmDropDesc) el.vmDropDesc.textContent = 'or click to browse';
+    try {
+      const elf = await parseElf(file);
+      state.unityElf = elf;
+      if (el.vmDropTitle) el.vmDropTitle.textContent = file.name;
+      if (el.vmDropDesc) el.vmDropDesc.textContent = mb + ' MB \u2022 ' + (elf.is64 ? '64-BIT' : '32-BIT') + ' \u2022 ' + (elf.is64 ? 'ARM64' : 'ARMv7') + ' \u2022 click to change';
+      if (el.vmDrop) el.vmDrop.classList.add('loaded');
+      if (el.vmStatus) el.vmStatus.textContent = 'Decoding Projection Matrix & ViewMatrix...';
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const dbg = [];
+      const dec = decodeUnityCamera(bytes, elf.segments, elf.is64, dbg);
+      if (!dec) {
+        if (el.vmStatus) el.vmStatus.textContent = 'Not found \u2014 is libunity.so par chain match nahi hui.';
+        console.warn('Unity decode debug:\n' + dbg.join('\n'));
+        toast('Projection/ViewMatrix not found in this libunity.so');
+        return;
+      }
+      if (el.vmProj) el.vmProj.textContent = decToHex(dec.proj);
+      if (el.vmView) el.vmView.textContent = decToHex(dec.view);
+      if (el.vmResults) el.vmResults.hidden = false;
+      if (el.vmStatus) el.vmStatus.textContent = 'Done \u2014 helper a1+0x' + dec.x.toString(16).toUpperCase() + ' libunity.so se decode hua.' + (state.parsedResult ? ' Core Offsets mein bhi add ho gaya.' : '');
+      toast('Projection ' + decToHex(dec.proj) + ' \u2022 ViewMatrix ' + decToHex(dec.view));
+      // If a dump was already analyzed, refresh so the offsets also
+      // appear in Core Offsets / exports (popup works without a dump too).
+      if (state.dumpFile && state.parsedResult) analyze();
+    } catch (e) {
+      state.unityElf = null;
+      if (el.vmStatus) el.vmStatus.textContent = 'Error: ' + e.message;
+      toast('Failed to parse libunity.so: ' + e.message);
+    }
+  }
+  function parseCalcNum(s) {
+    if (s == null) return NaN;
+    s = String(s).trim();
+    while (/^0x0x/i.test(s)) s = s.slice(2);
+    if (!s) return NaN;
+    if (/^0x[0-9a-fA-F]+$/.test(s)) return parseInt(s, 16);
+    if (/^[0-9a-fA-F]+$/.test(s) && /[a-fA-F]/.test(s)) return parseInt(s, 16);
+    if (/^-?\d+$/.test(s)) return parseInt(s, 10);
+    return NaN;
+  }
+  function updateCalc() {
+    if (!el.calcResult) return;
+    [el.calcX, el.calcY, el.calcZ].forEach(inp => {
+      if (!inp) return;
+      let v = inp.value.trim();
+      while (/^0x0x/i.test(v)) v = v.slice(2);
+      if (v !== inp.value) inp.value = v;
+    });
+    const X = parseCalcNum(el.calcX && el.calcX.value);
+    const Y = parseCalcNum(el.calcY && el.calcY.value);
+    const Z = parseCalcNum(el.calcZ && el.calcZ.value);
+    if (isNaN(X) || isNaN(Y) || isNaN(Z)) { el.calcResult.textContent = '\u2014'; return; }
+    const r = X + Math.trunc((Y - Z) / 2);
+    el.calcResult.textContent = decToHex(r) + ' (' + r + ')';
+  }
+  function wireUnityPopup() {
+    if (el.btnViewMatrix) el.btnViewMatrix.addEventListener('click', openVmPopup);
+    if (el.vmClose) el.vmClose.addEventListener('click', closeVmPopup);
+    if (el.vmPopup) el.vmPopup.addEventListener('click', e => { if (e.target === el.vmPopup) closeVmPopup(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeVmPopup(); });
+    if (el.vmDrop && el.vmFileInput) {
+      el.vmDrop.addEventListener('click', e => { if (e.target !== el.vmFileInput) { el.vmFileInput.value = ''; el.vmFileInput.click(); } });
+      el.vmFileInput.addEventListener('click', e => { el.vmFileInput.value = ''; e.stopPropagation(); });
+      el.vmFileInput.addEventListener('change', () => { if (el.vmFileInput.files && el.vmFileInput.files[0]) handleVmFile(el.vmFileInput.files[0]); });
+      el.vmDrop.addEventListener('dragover', e => { e.preventDefault(); el.vmDrop.classList.add('drag-over'); });
+      el.vmDrop.addEventListener('dragleave', () => el.vmDrop.classList.remove('drag-over'));
+      el.vmDrop.addEventListener('drop', e => { e.preventDefault(); el.vmDrop.classList.remove('drag-over'); if (e.dataTransfer.files && e.dataTransfer.files[0]) handleVmFile(e.dataTransfer.files[0]); });
+    }
+    if (el.vmCopyProj) el.vmCopyProj.addEventListener('click', () => { if (el.vmProj) copyText(el.vmProj.textContent.trim(), 'Projection Matrix copied'); });
+    if (el.vmCopyView) el.vmCopyView.addEventListener('click', () => { if (el.vmView) copyText(el.vmView.textContent.trim(), 'ViewMatrix copied'); });
+    if (el.calcCopy) el.calcCopy.addEventListener('click', () => {
+      if (!el.calcResult) return;
+      const hex = (el.calcResult.textContent || '').trim().split(' ')[0];
+      if (hex && hex !== '\u2014') copyText(hex, 'Result copied');
+    });
+    [el.calcX, el.calcY, el.calcZ].forEach(inp => {
+      if (!inp) return;
+      inp.addEventListener('input', updateCalc);
+      inp.addEventListener('focus', () => { if (inp.value === '0x') { try { inp.setSelectionRange(2, 2); } catch (e) {} } });
+      inp.addEventListener('blur', () => { if (!inp.value.trim()) { inp.value = '0x'; updateCalc(); } });
+    });
+    updateCalc();
+  }
+
   /* ---------------- wiring ---------------- */
   function wireDropzones() {
     function bind(card, input, handler) {
@@ -1880,7 +2375,8 @@
       if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
         for (const f of e.dataTransfer.files) {
           const lowerName = f.name.toLowerCase();
-          if (lowerName.endsWith('.so')) handleSoFile(f);
+          if (lowerName.includes('unity') && lowerName.endsWith('.so')) { openVmPopup(); handleVmFile(f); }
+          else if (lowerName.endsWith('.so')) handleSoFile(f);
           else if (lowerName.endsWith('.cs') || lowerName.endsWith('.txt')) handleDumpFile(f);
         }
       }
@@ -1953,6 +2449,7 @@
   function init() {
     generateCode();
     wireDropzones();
+    wireUnityPopup();
     wireScanLength();
     wireTabsLangs();
     wirePopup();
