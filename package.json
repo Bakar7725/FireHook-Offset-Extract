@@ -1,0 +1,10 @@
+{
+  "name": "firehawk-panels",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FireHawk Panels - Bones & Offset Finder (IL2CPP dump.cs + libil2cpp.so offset extractor)",
+  "scripts": {
+    "dev": "npx serve .",
+    "start": "npx serve ."
+  }
+}

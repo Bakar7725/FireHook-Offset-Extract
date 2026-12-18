@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FireHawk Panels - Bones &amp; Offset Finder</title>
+    <link rel="icon" type="image/png" href="logo.png?v=3">
+    <link rel="apple-touch-icon" href="logo.png?v=3">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=11">
+</head>
+<body>
+
+    <!-- ===== Top Navbar ===== -->
+    <header class="topbar">
+        <div class="topbar-left">
+            <button type="button" class="icon-btn" id="sidebarToggle" title="Open / close sidebar" aria-label="Toggle sidebar">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+            </button>
+            <a href="https://discord.com/invite/zxASpmfNMk" target="_blank" rel="noopener noreferrer" class="brand" title="Join Discord Community">
+                <img src="logo.png?v=2" alt="FireHawk Logo" class="brand-logo" id="brandLogo">
+                <span class="brand-title">FIRE<span class="brand-red">HAWK</span></span>
+                <span class="brand-sub">PANELS</span>
+            </a>
+        </div>
+
+        <div class="topbar-stats">
+            <div class="stat-pill">
+                <span class="stat-label">ARCH</span>
+                <span class="stat-value" id="headerArch">WAITING</span>
+            </div>
+            <div class="stat-pill">
+                <span class="stat-label">OFFSETS</span>
+                <span class="stat-value text-red" id="headerItems">0</span>
+            </div>
+        </div>
+
+        <div class="topbar-actions">
+            <button type="button" class="nav-save-btn" id="btnQuickSaveTxt" title="Download complete Offsets.txt file">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                <span>Save TXT</span>
+            </button>
+            <div class="nav-export-group" role="group" aria-label="Export formats">
+                <button type="button" class="nav-export-btn" data-lang="cpp" title="Download C++ header (Offsets.h)">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>CPP</span>
+                </button>
+                <button type="button" class="nav-export-btn" data-lang="cs" title="Download C# class (Offsets.cs)">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>CS</span>
+                </button>
+                <button type="button" class="nav-export-btn" data-lang="json" title="Download JSON data">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>JSON</span>
+                </button>
+                <button type="button" class="nav-export-btn" data-lang="gg" title="Download GameGuardian Lua script">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>GG</span>
+                </button>
+                <button type="button" class="nav-export-btn" data-lang="frida" title="Download Frida JS script">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>FRIDA</span>
+                </button>
+            </div>
+            <a href="https://discord.com/invite/zxASpmfNMk" target="_blank" rel="noopener noreferrer" class="icon-btn discord-btn" title="Join Discord Community" aria-label="Discord">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0a12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057a19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028a14.09 14.09 0 0 0 1.226-1.994a.076.076 0 0 0-.041-.106a13.107 13.107 0 0 1-1.872-.892a.077.077 0 0 1-.008-.128a10.2 10.2 0 0 0 .372-.292a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127a12.299 12.299 0 0 1-1.873.892a.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028a19.839 19.839 0 0 0 6.002-3.03a.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419c0-1.333.956-2.419 2.157-2.419c1.21 0 2.176 1.096 2.157 2.42c0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419c0-1.333.955-2.419 2.157-2.419c1.21 0 2.176 1.096 2.157 2.42c0 1.333-.946 2.418-2.157 2.418z"/></svg>
+            </a>
+        </div>
+    </header>
+
+    <!-- ===== Layout: Sidebar + Content ===== -->
+    <div class="layout" id="layout">
+
+        <!-- ===== Left Sidebar ===== -->
+        <aside class="sidebar" id="sidebar">
+            <div class="side-scroll">
+
+                <section class="side-section">
+                    <div class="side-section-title">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                        <span>FILES</span>
+                    </div>
+
+                    <!-- Dropzone 1: dump.cs (Required) -->
+                    <div class="drop-card" id="dropDump" tabindex="0">
+                        <input type="file" id="fileDumpInput" accept=".cs,.txt" class="file-input-hidden">
+                        <div class="drop-icon-box">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                        </div>
+                        <div class="drop-info">
+                            <div class="drop-title" id="dumpTitle">Drop <code>dump.cs</code> Here</div>
+                            <div class="drop-desc" id="dumpDesc">Primary Il2CppDumper output • Click to browse</div>
+                        </div>
+                        <span class="badge badge-required" id="dumpBadge">REQUIRED</span>
+                    </div>
+
+                    <!-- Dropzone 2: libil2cpp.so (Optional) -->
+                    <div class="drop-card drop-card-optional" id="dropSo" tabindex="0">
+                        <input type="file" id="fileSoInput" accept=".so" class="file-input-hidden">
+                        <div class="drop-icon-box">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+                        </div>
+                        <div class="drop-info">
+                            <div class="drop-title" id="soTitle">Drop <code>libil2cpp.so</code> (Optional)</div>
+                            <div class="drop-desc" id="soDesc">Unlocks InitBase, Clothes &amp; instant Scan AOB from binary</div>
+                        </div>
+                        <span class="badge badge-optional" id="soBadge">OPTIONAL</span>
+                    </div>
+                </section>
+
+                <section class="side-section">
+                    <div class="side-section-title">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                        <span>OPTIONS</span>
+                    </div>
+
+                    <div class="control-field">
+                        <label class="control-label" for="versionSelect">TARGET GAME MODE / VERSION</label>
+                        <div class="select-wrapper">
+                            <select id="versionSelect" class="cyber-select">
+                                <option value="auto" selected="">Auto-Detect Architecture &amp; Patterns (Adaptive)</option>
+                                <option value="v8_normal">Free Fire Normal (v8 / 64-Bit / ARM64)</option>
+                                <option value="v7_normal">Free Fire Normal (v7 / 32-Bit / ARMv7)</option>
+                                <option value="v8_max">Free Fire Max (v8 / 64-Bit / ARM64)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="control-field">
+                        <label class="control-label" for="scanLengthSelect">SCAN AOB LENGTH</label>
+                        <div class="quick-pills-row">
+                            <button type="button" class="pill-btn" data-bytes="32">32B</button>
+                            <button type="button" class="pill-btn" data-bytes="48">48B</button>
+                            <button type="button" class="pill-btn active" data-bytes="64">64B</button>
+                            <button type="button" class="pill-btn" data-bytes="80">80B</button>
+                            <button type="button" class="pill-btn" data-bytes="96">96B</button>
+                            <button type="button" class="pill-btn" data-bytes="128">128B</button>
+                        </div>
+                        <div class="select-wrapper">
+                            <select id="scanLengthSelect" class="cyber-select">
+                                <option value="64" selected="">64 Bytes (16 Instructions • Recommended)</option>
+                                <option value="80">80 Bytes (20 Instructions • Deep Scan)</option>
+                                <option value="96">96 Bytes (24 Instructions • High Precision)</option>
+                                <option value="128">128 Bytes (32 Instructions • Maximum Depth)</option>
+                                <option value="48">48 Bytes (12 Instructions)</option>
+                                <option value="32">32 Bytes (8 Instructions)</option>
+                                <option value="16">16 Bytes (4 Instructions)</option>
+                                <option value="custom">Custom Byte Length...</option>
+                            </select>
+                        </div>
+                        <div class="custom-bytes-input-wrapper" id="customBytesWrapper">
+                            <input type="number" id="customByteInput" class="custom-byte-input" min="8" max="256" step="4" value="64" placeholder="Bytes">
+                            <span class="custom-byte-addon">B</span>
+                        </div>
+                    </div>
+
+                    <button type="button" class="btn btn-primary analyze-btn" id="btnAnalyze">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        <span>ANALYZE DUMP &amp; AOB</span>
+                    </button>
+
+                    <!-- Progress Bar -->
+                    <div class="progress-bar-wrapper" id="progressWrapper">
+                        <div class="progress-bar-track">
+                            <div class="progress-bar-fill" id="progressBar"></div>
+                        </div>
+                        <div class="progress-meta">
+                            <span id="progressText">Parsing file...</span>
+                            <span id="progressPercent">0%</span>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="side-section tools-section">
+                    <div class="side-section-title">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                        <span>TOOLS &amp; LINKS</span>
+                    </div>
+                    <nav class="tools-list">
+                        <a href="https://discord.com/invite/zxASpmfNMk" target="_blank" rel="noopener noreferrer" class="tool-link" title="Join Discord Community">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0a12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057a19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028a14.09 14.09 0 0 0 1.226-1.994a.076.076 0 0 0-.041-.106a13.107 13.107 0 0 1-1.872-.892a.077.077 0 0 1-.008-.128a10.2 10.2 0 0 0 .372-.292a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127a12.299 12.299 0 0 1-1.873.892a.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028a19.839 19.839 0 0 0 6.002-3.03a.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028z"/></svg>
+                            <span>Discord</span>
+                            <svg class="tool-link-ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                        </a>
+                        <a href="https://aobcleaner.netlify.app/" target="_blank" rel="noopener noreferrer" class="tool-link" title="Open AoB Masker">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+                            <span>AoB Masker</span>
+                            <svg class="tool-link-ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                        </a>
+                        <a href="https://aobmerger.netlify.app/" target="_blank" rel="noopener noreferrer" class="tool-link" title="Open AoB Merger">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                            <span>AoB Merger</span>
+                            <svg class="tool-link-ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                        </a>
+                        <a href="https://collideroffset.netlify.app/" target="_blank" rel="noopener noreferrer" class="tool-link" title="Open Collider Offset Finder">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>
+                            <span>Collider Offset Finder</span>
+                            <svg class="tool-link-ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                        </a>
+                        <a href="https://offsetsfinder.netlify.app/" target="_blank" rel="noopener noreferrer" class="tool-link" title="Open Neck Offset Finder">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 21l-6-6m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0z"/><circle cx="10.5" cy="10.5" r="1.5"/></svg>
+                            <span>Neck Offset Finder</span>
+                            <svg class="tool-link-ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                        </a>
+                        <a href="https://offsetscalculator.netlify.app/" target="_blank" rel="noopener noreferrer" class="tool-link" title="Open Offset Calculator">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="12" y2="14"/><line x1="16" y1="14" x2="16" y2="14.01"/><line x1="12" y1="18" x2="16" y2="18"/></svg>
+                            <span>Offset Calculator</span>
+                            <svg class="tool-link-ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                        </a>
+                        <a href="https://drive.google.com/drive/u/2/folders/1zgFVcDAbi-XnuCMjXqAHyi3aeIxcPRvr" target="_blank" rel="noopener noreferrer" class="tool-link" title="Download Auto Dumper">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            <span>Dumper</span>
+                            <svg class="tool-link-ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                        </a>
+                    </nav>
+                </section>
+
+            </div>
+        </aside>
+
+        <!-- ===== Right Content ===== -->
+        <main class="content">
+            <section class="workspace-card">
+                <div class="workspace-header">
+                    <div class="tabs-nav" role="tablist">
+                        <button type="button" class="tab-btn active" data-tab="tabBones" role="tab" id="btnTabBones">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10c.7-.7 1.69 0 2.5 0a2.5 2.5 0 1 0 0-5 .5.5 0 0 1-.5-.5 2.5 2.5 0 1 0-5 0c0 .81.7 1.8 0 2.5l-7 7c-.7.7-1.69 0-2.5 0a2.5 2.5 0 0 0 0 5c.28 0 .5.22.5.5a2.5 2.5 0 1 0 5 0c0-.81-.7-1.8 0-2.5Z"/></svg>
+                            <span>Player Bones</span>
+                            <span class="tab-badge" id="badgeBones">0</span>
+                        </button>
+                        <button type="button" class="tab-btn" data-tab="tabCore" role="tab" id="btnTabCore">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                            <span>Core Offsets</span>
+                            <span class="tab-badge" id="badgeCore">0</span>
+                        </button>
+                        <button type="button" class="tab-btn" data-tab="tabPatches" role="tab" id="btnTabPatches">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                            <span>Patches &amp; Dual AOB</span>
+                            <span class="tab-badge text-emerald" id="badgePatches">0</span>
+                        </button>
+                        <button type="button" class="tab-btn" data-tab="tabBypass" role="tab" id="btnTabBypass">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                            <span>Anti-Detect Bypass</span>
+                            <span class="tab-badge text-rose" id="badgeBypass">0</span>
+                        </button>
+                        <button type="button" class="tab-btn" data-tab="tabSearch" role="tab" id="btnTabSearch">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                            <span>Live Dump Search</span>
+                        </button>
+                        <button type="button" class="tab-btn" data-tab="tabExport" role="tab" id="btnTabExport">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                            <span>Code Generator</span>
+                        </button>
+                    </div>
+
+                    <div class="filter-box-wrapper" id="filterWrapper">
+                        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        <input type="text" id="filterInput" class="filter-input" placeholder="Filter current view...">
+                    </div>
+                </div>
+
+                <!-- Tab 1: Bones View -->
+                <div class="tab-panel active" id="tabBones">
+                    <div class="table-responsive">
+                        <table class="data-table" id="tableBones">
+                            <thead>
+                                <tr>
+                                    <th>SEMANTIC BONE</th>
+                                    <th>OFFSET (HEX)</th>
+                                    <th>DEC</th>
+                                    <th>NODE TYPE</th>
+                                    <th>DESCRIPTION</th>
+                                    <th>ACTION</th>
+                                </tr>
+                            </thead>
+                            <tbody id="bonesTbody">
+                                <tr class="empty-row"><td colspan="6">No dump loaded yet. Drop your <code>dump.cs</code> file in the sidebar to extract all bones.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Core Offsets View -->
+                <div class="tab-panel" id="tabCore">
+                    <div class="table-responsive">
+                        <table class="data-table" id="tableCore">
+                            <thead>
+                                <tr>
+                                    <th>CATEGORY</th>
+                                    <th>SEMANTIC NAME</th>
+                                    <th>OFFSET (HEX)</th>
+                                    <th>TYPE</th>
+                                    <th>CLASS</th>
+                                    <th>DESCRIPTION</th>
+                                    <th>ACTION</th>
+                                </tr>
+                            </thead>
+                            <tbody id="coreTbody">
+                                <tr class="empty-row"><td colspan="7">No core offsets extracted. Drop <code>dump.cs</code> in the sidebar to analyze.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Tab 3: Patches & Dual AOB View -->
+                <div class="tab-panel" id="tabPatches">
+                    <div class="table-responsive">
+                        <table class="data-table" id="tablePatches">
+                            <thead>
+                                <tr>
+                                    <th>FEATURE NAME</th>
+                                    <th>METHOD RVA</th>
+                                    <th>CLASS</th>
+                                    <th>SCAN AOB (ORIGINAL BYTES)</th>
+                                    <th>REPLACE AOB (PATCH BYTES)</th>
+                                    <th>SIGNATURE</th>
+                                    <th>ACTIONS</th>
+                                </tr>
+                            </thead>
+                            <tbody id="patchesTbody">
+                                <tr class="empty-row"><td colspan="7">No patch methods extracted yet.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Tab 4: Anti-Detect Bypass View -->
+                <div class="tab-panel" id="tabBypass">
+                    <div class="table-responsive">
+                        <table class="data-table" id="tableBypass">
+                            <thead>
+                                <tr>
+                                    <th>BYPASS NAME</th>
+                                    <th>METHOD RVA</th>
+                                    <th>CLASS</th>
+                                    <th>SCAN AOB (ORIGINAL BYTES)</th>
+                                    <th>REPLACE AOB (PATCH BYTES)</th>
+                                    <th>SIGNATURE</th>
+                                    <th>ACTIONS</th>
+                                </tr>
+                            </thead>
+                            <tbody id="bypassTbody">
+                                <tr class="empty-row"><td colspan="7">No bypass methods extracted yet. Drop your <code>dump.cs</code> to scan.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Tab 5: Live Dump Search View -->
+                <div class="tab-panel" id="tabSearch">
+                    <div class="search-panel-bar">
+                        <div class="search-input-group">
+                            <input type="text" id="customSearchQuery" class="search-query-input" placeholder="Type any method name, class, or field (e.g., SetCurrentGame, FastAutoReload, Recoil, FireInterval)...">
+                            <button type="button" class="btn btn-primary" id="btnRunSearch">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                                <span>RUN SEARCH</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="data-table" id="tableSearch">
+                            <thead>
+                                <tr>
+                                    <th>MATCHED ITEM</th>
+                                    <th>OFFSET / RVA</th>
+                                    <th>TYPE</th>
+                                    <th>CLASS</th>
+                                    <th>RAW SIGNATURE</th>
+                                    <th>ACTION</th>
+                                </tr>
+                            </thead>
+                            <tbody id="searchTbody">
+                                <tr class="empty-row"><td colspan="6">Type any query above to search through the loaded <code>dump.cs</code> file.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Tab 6: Code Generator View -->
+                <div class="tab-panel" id="tabExport">
+                    <div class="code-export-toolbar">
+                        <div class="code-lang-selector">
+                            <button type="button" class="btn-lang active" data-lang="cpp" id="btnLangCpp">C++ Header (Offsets.h)</button>
+                            <button type="button" class="btn-lang" data-lang="cs" id="btnLangCs">C# Class (Offsets.cs)</button>
+                            <button type="button" class="btn-lang" data-lang="json" id="btnLangJson">JSON Data</button>
+                            <button type="button" class="btn-lang" data-lang="gg" id="btnLangGg">GameGuardian Lua Script</button>
+                            <button type="button" class="btn-lang" data-lang="frida" id="btnLangFrida">Frida JS Script</button>
+                        </div>
+
+                        <div class="code-actions">
+                            <button type="button" class="btn btn-primary btn-sm" id="btnCopyGenerated">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                <span>Copy Code</span>
+                            </button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="btnDownloadGenerated">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                <span>Download File</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="code-editor-box">
+                        <pre><code id="codeOutput">// Code will be generated after dump.cs analysis...</code></pre>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- ===== Footer ===== -->
+    <footer class="app-footer">
+        <div class="footer-left">
+            <span class="status-indicator-dot online" id="statusDot"></span>
+            <span id="footerStatusText">Ready. Drop dump.cs and optional libil2cpp.so to start.</span>
+        </div>
+        <nav class="footer-links">
+            <a href="https://discord.com/invite/zxASpmfNMk" target="_blank" rel="noopener noreferrer">Discord</a>
+            <a href="https://aobcleaner.netlify.app/" target="_blank" rel="noopener noreferrer">AoB Masker</a>
+            <a href="https://aobmerger.netlify.app/" target="_blank" rel="noopener noreferrer">AoB Merger</a>
+            <a href="https://collideroffset.netlify.app/" target="_blank" rel="noopener noreferrer">Collider Offset Finder</a>
+            <a href="https://offsetsfinder.netlify.app/" target="_blank" rel="noopener noreferrer">Neck Offset Finder</a>
+            <a href="https://offsetscalculator.netlify.app/" target="_blank" rel="noopener noreferrer">Offset Calculator</a>
+            <a href="https://drive.google.com/drive/u/2/folders/1zgFVcDAbi-XnuCMjXqAHyi3aeIxcPRvr" target="_blank" rel="noopener noreferrer">Dumper</a>
+        </nav>
+    </footer>
+
+    <!-- Toast Notification -->
+    <div class="toast-notification" id="toast">
+        <span class="toast-icon">✓</span>
+        <span class="toast-message" id="toastMessage">Copied to clipboard</span>
+    </div>
+
+    <!-- Subtle background particle canvas -->
+    <canvas id="bgParticles" style="position:fixed;inset:0;z-index:0;pointer-events:none;opacity:0.16;" aria-hidden="true"></canvas>
+    <script>
+    // Sidebar toggle (persisted) + navbar quick-export wiring
+    (function () {
+        var KEY = 'fh_sidebar_collapsed';
+        function apply(v) { document.body.classList.toggle('sidebar-collapsed', !!v); }
+        var saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
+        apply(saved === '1' || (saved === null && window.innerWidth < 900));
+        var t = document.getElementById('sidebarToggle');
+        if (t) t.addEventListener('click', function () {
+            var now = !document.body.classList.contains('sidebar-collapsed');
+            apply(now);
+            try { localStorage.setItem(KEY, now ? '1' : '0'); } catch (e) {}
+        });
+        document.querySelectorAll('.nav-export-btn[data-lang]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                var lang = b.getAttribute('data-lang');
+                var tab = document.querySelector('.btn-lang[data-lang="' + lang + '"]');
+                if (tab) tab.click();
+                setTimeout(function () {
+                    var dl = document.getElementById('btnDownloadGenerated');
+                    if (dl) dl.click();
+                }, 80);
+            });
+        });
+    })();
+    </script>
+    <script>
+    (function() {
+        const canvas = document.getElementById("bgParticles");
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        let W, H, particles = [];
+        const COUNT = 34;
+        function resize() { W = canvas.width = innerWidth; H = canvas.height = innerHeight; }
+        resize();
+        window.addEventListener("resize", resize);
+        function rand(a, b) { return a + Math.random() * (b - a); }
+        const COLORS = ["rgba(220,38,38,", "rgba(239,68,68,", "rgba(248,113,113,", "rgba(153,27,27,"];
+        for (let i = 0; i < COUNT; i++) {
+            particles.push({
+                x: rand(0, innerWidth), y: rand(0, innerHeight),
+                r: rand(0.8, 2.2),
+                vx: rand(-0.18, 0.18), vy: rand(-0.22, -0.06),
+                alpha: rand(0.3, 0.9),
+                color: COLORS[Math.floor(rand(0, COLORS.length))],
+                life: rand(0, 1), speed: rand(0.003, 0.008)
+            });
+        }
+        function draw() {
+            ctx.clearRect(0, 0, W, H);
+            for (const p of particles) {
+                p.life += p.speed;
+                const a = p.alpha * Math.sin(p.life * Math.PI);
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fillStyle = p.color + a + ")";
+                ctx.fill();
+                p.x += p.vx; p.y += p.vy;
+                if (p.life >= 1) {
+                    p.life = 0;
+                    p.x = rand(0, W); p.y = rand(H * 0.5, H);
+                    p.vx = rand(-0.18, 0.18); p.vy = rand(-0.22, -0.06);
+                    p.r = rand(0.8, 2.2); p.alpha = rand(0.3, 0.9);
+                    p.color = ["rgba(220,38,38,", "rgba(239,68,68,", "rgba(248,113,113,", "rgba(153,27,27,"][Math.floor(rand(0,4))];
+                }
+            }
+            requestAnimationFrame(draw);
+        }
+        draw();
+    })();
+    </script>
+    <script src="app.js?v=15"></script>
+</body>
+</html>
