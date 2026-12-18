@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=11">
+    <link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 
@@ -102,8 +102,7 @@
                             <div class="drop-desc" id="soDesc">Unlocks InitBase, Clothes &amp; instant Scan AOB from binary</div>
                         </div>
                         <span class="badge badge-optional" id="soBadge">OPTIONAL</span>
-                    </div>
-                </section>
+                    </div>                </section>
 
                 <section class="side-section">
                     <div class="side-section-title">
@@ -154,6 +153,12 @@
                     <button type="button" class="btn btn-primary analyze-btn" id="btnAnalyze">
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                         <span>ANALYZE DUMP &amp; AOB</span>
+                    </button>
+
+                    <button type="button" class="unity-btn" id="btnViewMatrix">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                        <span>ViewMatrix</span>
+                        <span class="unity-btn-tag">libunity.so</span>
                     </button>
 
                     <!-- Progress Bar -->
@@ -423,6 +428,74 @@
     </footer>
 
     <!-- Toast Notification -->
+    <!-- ViewMatrix Finder popup -->
+    <div class="vm-overlay" id="vmPopup" hidden>
+        <div class="vm-modal" role="dialog" aria-modal="true" aria-label="ViewMatrix Finder">
+            <div class="vm-head">
+                <div class="vm-title">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                    <span>ViewMatrix Finder</span>
+                </div>
+                <button type="button" class="vm-close" id="vmClose" aria-label="Close">&times;</button>
+            </div>
+            <div class="vm-body">
+                <p class="vm-sub">Upload <code>libunity.so</code> — Projection Matrix aur ViewMatrix offsets automatically decode ho jayenge. Is ke liye <b>dump.cs</b> ya <b>libil2cpp.so</b> ki zaroorat nahi.</p>
+                <div class="vm-drop" id="vmDrop" tabindex="0">
+                    <input type="file" id="vmFileInput" accept=".so" class="file-input-hidden">
+                    <div class="vm-drop-icon">
+                        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    </div>
+                    <div class="vm-drop-title" id="vmDropTitle">Drop libunity.so here</div>
+                    <div class="vm-drop-desc" id="vmDropDesc">or click to browse</div>
+                </div>
+                <div class="vm-status" id="vmStatus"></div>
+                <div class="vm-results" id="vmResults" hidden>
+                    <div class="vm-result">
+                        <span class="vm-label">Projection Matrix</span>
+                        <span class="vm-value" id="vmProj">—</span>
+                        <button type="button" class="vm-copy" id="vmCopyProj">Copy</button>
+                    </div>
+                    <div class="vm-result">
+                        <span class="vm-label">ViewMatrix</span>
+                        <span class="vm-value" id="vmView">—</span>
+                        <button type="button" class="vm-copy" id="vmCopyView">Copy</button>
+                    </div>
+                </div>
+                <div class="vm-calc">
+                    <div class="vm-calc-head">
+                        <span class="vm-calc-title">Transform/TMatrix Offsets</span>
+                        <span class="vm-calc-help" data-tip="Tutorial:&#10;X = TransformIndex / TransformMatrix&#10;Y = Old ViewMatrix&#10;Z = Current ViewMatrix&#10;Result = X + ((Y - Z) / 2)">?</span>
+                    </div>
+                    <div class="vm-calc-eq vm-calc-math">
+                        <div class="vm-calc-field vm-calc-field--x" data-tip="X is TransformIndex / TransformMatrix">
+                            <input type="text" id="calcX" value="0x" placeholder="0x" autocomplete="off" spellcheck="false">
+                        </div>
+                        <span class="vm-calc-op vm-hand">+</span>
+                        <span class="vm-calc-frac">
+                            <span class="vm-calc-num">
+                                <div class="vm-calc-field vm-calc-field--y" data-tip="Y is your old ViewMatrix">
+                                    <input type="text" id="calcY" value="0x" placeholder="0x" autocomplete="off" spellcheck="false">
+                                </div>
+                                <span class="vm-calc-op vm-hand">-</span>
+                                <div class="vm-calc-field vm-calc-field--z" data-tip="Z is current ViewMatrix">
+                                    <input type="text" id="calcZ" value="0x" placeholder="0x" autocomplete="off" spellcheck="false">
+                                </div>
+                            </span>
+                            <span class="vm-calc-bar"></span>
+                            <span class="vm-calc-den vm-hand">2</span>
+                        </span>
+                    </div>
+                    <div class="vm-calc-result">
+                        <span class="vm-calc-eq-sign vm-hand">=</span>
+                        <span class="vm-calc-result-label">Result</span>
+                        <span class="vm-calc-result-value" id="calcResult">—</span>
+                        <button type="button" class="vm-copy" id="calcCopy">Copy</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="toast-notification" id="toast">
         <span class="toast-icon">✓</span>
         <span class="toast-message" id="toastMessage">Copied to clipboard</span>
@@ -501,6 +574,6 @@
         draw();
     })();
     </script>
-    <script src="app.js?v=15"></script>
+    <script src="app.js?v=21"></script>
 </body>
 </html>
